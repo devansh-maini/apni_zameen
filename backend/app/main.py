@@ -17,6 +17,8 @@ from .api.workflow import router as workflow_router
 from .api.exports import router as exports_router
 from .api.auth import router as auth_router
 from .api.upload import router as upload_router
+from .api.nakal import router as nakal_router
+from .api.tickets import router as tickets_router
 
 
 @asynccontextmanager
@@ -46,6 +48,7 @@ app = FastAPI(
     - ⚠️ Automatic discrepancy detection
     - 📊 Dashboard statistics and filtering
     - 🔐 JWT Authentication for officials
+    - 🎫 Citizen ticket system for issue resolution
     """,
     version="1.0.0",
     docs_url="/docs",
@@ -72,6 +75,8 @@ app.include_router(priority_router, prefix="/api")
 app.include_router(workflow_router, prefix="/api")
 app.include_router(exports_router, prefix="/api")
 app.include_router(upload_router, prefix="/api")
+app.include_router(nakal_router, prefix="/api")
+app.include_router(tickets_router, prefix="/api")
 
 
 @app.get("/", tags=["Health"])
@@ -94,16 +99,48 @@ async def health_check():
 
 @app.get("/api/villages", tags=["Reference"])
 async def list_villages():
-    """List supported villages. Always returns 200 with at least default list."""
+    """List supported villages from database. Always returns 200 with at least default list."""
+    from .database import SessionLocal
+    from .models.parcel import Parcel
+    from sqlalchemy import distinct
+    
     try:
-        codes = getattr(settings, "village_list", None)
-        if not isinstance(codes, list):
-            codes = ["V001", "V002", "V003", "V004", "V005"]
-        return {
-            "villages": [{"code": str(c), "name": f"Village {c}"} for c in codes]
-        }
-    except Exception:
-        return {"villages": [{"code": "V001", "name": "Village V001"}, {"code": "V002", "name": "Village V002"}]}
+        db = SessionLocal()
+        try:
+            # Get unique village codes and names from parcels table
+            villages_data = db.query(
+                distinct(Parcel.village_code).label('code'),
+                Parcel.village_name
+            ).filter(
+                Parcel.village_code.isnot(None)
+            ).group_by(Parcel.village_code, Parcel.village_name).all()
+            
+            if villages_data:
+                villages = []
+                seen_codes = set()
+                for code, name in villages_data:
+                    if code and code not in seen_codes:
+                        seen_codes.add(code)
+                        villages.append({
+                            "code": code,
+                            "name": name or f"Village {code}"
+                        })
+                return {"villages": villages}
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"Failed to fetch villages from DB: {e}")
+    
+    # Fallback to placeholder list
+    return {
+        "villages": [
+            {"code": "V001", "name": "Village V001"},
+            {"code": "V002", "name": "Village V002"},
+            {"code": "V003", "name": "Village V003"},
+            {"code": "V004", "name": "Village V004"},
+            {"code": "V005", "name": "Village V005"}
+        ]
+    }
 
 
 # Exception handlers

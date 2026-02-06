@@ -309,3 +309,34 @@ def get_recent_changes(
         )
         for log in logs
     ]
+
+
+@router.get("/recent")
+def get_recent_activity(
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db)
+):
+    """
+    Get recent changes - alias for /recent-changes but returns in format expected by frontend Dashboard.
+    Returns data wrapped in 'changes' array.
+    """
+    audit = AuditService(db)
+    
+    logs = audit.get_recent_changes(entity_type=None, limit=limit)
+    
+    changes = [
+        {
+            "id": str(log.id),
+            "entity_type": log.entity_type,
+            "entity_id": str(log.entity_id),
+            "action": log.action,
+            "timestamp": log.timestamp.isoformat() if log.timestamp else None,
+            "user_name": log.user_name,
+            "user_role": log.user_role,
+            "remarks": log.remarks,
+        }
+        for log in logs
+    ]
+    
+    return {"changes": changes}
+

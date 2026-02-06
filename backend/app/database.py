@@ -7,12 +7,18 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 from .config import settings
 
 # Create engine with PostGIS support
+# Create engine with PostGIS support (or SQLite fallback)
+connect_args = {}
+if "sqlite" in settings.database_url:
+    connect_args["check_same_thread"] = False
+
 engine = create_engine(
     settings.database_url,
     echo=settings.debug,
     pool_pre_ping=True,
     pool_size=5,
-    max_overflow=10
+    max_overflow=10,
+    connect_args=connect_args
 )
 
 # Session factory

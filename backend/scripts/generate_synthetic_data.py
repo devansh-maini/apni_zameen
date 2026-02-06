@@ -165,8 +165,10 @@ def generate_sample_data(num_parcels_per_village: int = 100):
                     plot_id=plot_id,
                     village_code=village["code"],
                     village_name=village.get("name_hi", village["name"]),
-                    geometry=from_shape(polygon, srid=4326),
-                    centroid=from_shape(centroid, srid=4326),
+                    # geometry=from_shape(polygon, srid=4326),
+                    # centroid=from_shape(centroid, srid=4326),
+                    geometry=polygon.wkt,
+                    centroid=centroid.wkt,
                     computed_area_sqm=round(computed_area, 2)
                 )
                 db.add(parcel)
@@ -209,7 +211,7 @@ def generate_sample_data(num_parcels_per_village: int = 100):
         
         db.commit()
         
-        print(f"\n✓ Generated {parcels_created} parcels and {records_created} records")
+        print(f"\n[OK] Generated {parcels_created} parcels and {records_created} records")
         print("\nDiscrepancy types introduced:")
         print("  - ~20% area mismatches (5-40% variation)")
         print("  - ~5% missing records")

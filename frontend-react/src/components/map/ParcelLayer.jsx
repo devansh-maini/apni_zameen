@@ -8,15 +8,16 @@ function getParcelStatus(properties) {
   
   // Check for discrepancy flags from generated data
   const hasDiscrepancy = properties.has_discrepancy
-  const discrepancySeverity = properties.discrepancy_severity
+  const discrepancySeverity = properties.discrepancy_severity || properties.severity
   const recordStatus = properties.record_status
   
   // If explicitly marked as having discrepancy
   if (hasDiscrepancy) {
-    // High severity = Critical (red), Medium = Needs Review (orange)
-    if (discrepancySeverity === 'high') {
+    // Map severity values: major/critical = red, minor = orange
+    if (discrepancySeverity === 'major' || discrepancySeverity === 'critical' || discrepancySeverity === 'high') {
       return 'critical'
     }
+    // Minor severity shows as orange (needs review)
     return 'needs_review'
   }
   
@@ -25,11 +26,11 @@ function getParcelStatus(properties) {
     return 'matched'
   }
   
-  // Check severity field from API
-  if (properties.severity === 'critical') {
+  // Check severity field from API (fallback)
+  if (properties.severity === 'critical' || properties.severity === 'major') {
     return 'critical'
   }
-  if (properties.severity === 'major' || properties.severity === 'minor') {
+  if (properties.severity === 'minor') {
     return 'needs_review'
   }
   

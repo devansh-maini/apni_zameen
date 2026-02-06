@@ -4,8 +4,8 @@ ChangeLog model - Immutable audit trail for all changes.
 import uuid
 from datetime import datetime
 from enum import Enum as PyEnum
-from sqlalchemy import Column, String, DateTime, Text, Enum
-from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy import Column, String, DateTime, Text, Enum, JSON
+from sqlalchemy.dialects.postgresql import UUID
 from ..database import Base
 
 
@@ -42,8 +42,8 @@ class ChangeLog(Base):
     )
     
     # Change data
-    old_values = Column(JSONB, nullable=True)
-    new_values = Column(JSONB, nullable=True)
+    old_values = Column(JSON, nullable=True)
+    new_values = Column(JSON, nullable=True)
     
     # User and context
     user_name = Column(String(100), nullable=True)  # No auth for MVP

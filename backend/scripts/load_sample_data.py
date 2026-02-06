@@ -13,7 +13,7 @@ def main():
     print("Loading sample data...")
     generate_sample_data(100)  # 100 parcels per village = 500 total
     export_geojson()
-    print("\n✓ Sample data loaded successfully!")
+    print("\n[OK] Sample data loaded successfully!")
 
 
 if __name__ == "__main__":

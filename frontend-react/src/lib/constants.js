@@ -54,9 +54,9 @@ export const MAP_CONFIG = {
   // India center coordinates
   indiaCenter: [20.5937, 78.9629],
   indiaZoom: 5,
-  // Bhinay Block, Ajmer - project area
-  defaultCenter: [26.02, 74.85],
-  defaultZoom: 5,  // Start from India view
+  // Amer region, Jaipur - project area (Kookas village)
+  defaultCenter: [27.05, 75.90],
+  defaultZoom: 12,  // Start zoomed into Amer region
   dataZoom: 14,     // Zoom level when viewing data
   minZoom: 4,
   maxZoom: 18,

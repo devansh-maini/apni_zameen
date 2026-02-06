@@ -11,6 +11,7 @@ from geoalchemy2.functions import ST_AsGeoJSON, ST_Envelope, ST_MakeEnvelope, ST
 from ..database import get_db, SessionLocal
 from ..models.parcel import Parcel
 from ..models.land_record import LandRecord
+from ..models.discrepancy import Discrepancy
 from ..schemas.parcel import (
     ParcelResponse, ParcelCreate, ParcelGeoJSON, 
     ParcelFeatureCollection, BoundingBox
@@ -38,52 +39,84 @@ def list_parcels(
 
 @router.get("/geojson")
 def get_parcels_geojson(village_code: Optional[str] = None):
-    """Get all parcels as GeoJSON FeatureCollection. Uses file first (no DB), then DB if needed."""
+    """Get all parcels as GeoJSON FeatureCollection with discrepancy info."""
     import json
     import os
 
-    # 1. Try file only (no DB dependency) so we never 500 when DB is down
-    geojson_path = os.path.abspath(os.path.join(
-        os.path.dirname(__file__), "..", "..", "..", "data", "generated", "bhinay_all_parcels.geojson"
-    ))
-    if os.path.exists(geojson_path):
-        try:
-            with open(geojson_path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-            features = data.get('features', []) or []
-            if village_code:
-                features = [f for f in features if (f.get('properties') or {}).get('village_code') == village_code]
-            return {"type": "FeatureCollection", "features": features}
-        except (OSError, json.JSONDecodeError, TypeError):
-            pass
-
-    # 2. Fallback to DB only when file missing; open session here so DB failure doesn't run on file path
+    # Always use DB to get accurate discrepancy status
     try:
         db = SessionLocal()
         try:
-            query = db.query(Parcel)
+            # Query parcels
+            parcel_query = db.query(Parcel)
             if village_code:
-                query = query.filter(Parcel.village_code == village_code)
-            parcels = query.all()
-            features = [
-                ParcelGeoJSON(
-                    id=str(p.id),
-                    geometry=p.to_geojson_feature()["geometry"],
-                    properties={
-                        "plot_id": p.plot_id,
-                        "village_code": p.village_code,
-                        "village_name": p.village_name,
-                        "computed_area_sqm": p.computed_area_sqm
+                parcel_query = parcel_query.filter(Parcel.village_code == village_code)
+            parcels = parcel_query.all()
+            
+            # Get all discrepancies keyed by plot_id for quick lookup
+            discrepancy_query = db.query(Discrepancy)
+            if village_code:
+                discrepancy_query = discrepancy_query.filter(Discrepancy.village_code == village_code)
+            discrepancies = discrepancy_query.all()
+            
+            # Create lookup dict: plot_id -> discrepancy info
+            discrepancy_map = {}
+            for d in discrepancies:
+                if d.plot_id not in discrepancy_map:
+                    discrepancy_map[d.plot_id] = {
+                        "has_discrepancy": True,
+                        "discrepancy_type": d.discrepancy_type.value if d.discrepancy_type else "unknown",
+                        "discrepancy_severity": d.severity.value if d.severity else "minor",
+                        "discrepancy_status": d.status.value if d.status else "open",
+                        "discrepancy_explanation": d.explanation
                     }
-                )
-                for p in parcels
-            ]
-            return {"type": "FeatureCollection", "features": [f.model_dump() for f in features]}
+            
+            # Get land records for owner info
+            record_query = db.query(LandRecord).filter(LandRecord.is_current == True)
+            records = record_query.all()
+            record_map = {r.plot_id: r for r in records}
+            
+            features = []
+            for p in parcels:
+                geo_feature = p.to_geojson_feature()
+                
+                # Add land record info
+                record = record_map.get(p.plot_id)
+                if record:
+                    geo_feature["properties"]["owner_name_hi"] = record.owner_name_hindi
+                    geo_feature["properties"]["owner_name_en"] = record.owner_name_english
+                    geo_feature["properties"]["father_name_hi"] = record.father_name_hindi
+                    geo_feature["properties"]["father_name_en"] = record.father_name_english
+                    geo_feature["properties"]["recorded_area_sqm"] = record.recorded_area_sqm
+                    geo_feature["properties"]["khata_number"] = record.khata_number
+                    geo_feature["properties"]["khasra_number"] = record.khatauni_number
+                    
+                    # Calculate area difference if both areas exist
+                    if record.recorded_area_sqm and p.computed_area_sqm:
+                        area_diff = record.recorded_area_sqm - p.computed_area_sqm
+                        geo_feature["properties"]["area_difference_sqm"] = round(area_diff, 2)
+                
+                # Add discrepancy info
+                disc_info = discrepancy_map.get(p.plot_id)
+                if disc_info:
+                    geo_feature["properties"]["has_discrepancy"] = True
+                    geo_feature["properties"]["discrepancy_type"] = disc_info["discrepancy_type"]
+                    geo_feature["properties"]["discrepancy_severity"] = disc_info["discrepancy_severity"]
+                    geo_feature["properties"]["discrepancy_status"] = disc_info["discrepancy_status"]
+                    geo_feature["properties"]["discrepancy_explanation"] = disc_info["discrepancy_explanation"]
+                    geo_feature["properties"]["severity"] = disc_info["discrepancy_severity"]  # For frontend compat
+                else:
+                    geo_feature["properties"]["has_discrepancy"] = False
+                
+                features.append(geo_feature)
+            
+            return {"type": "FeatureCollection", "features": features}
         finally:
             db.close()
-    except Exception:
-        pass
-    return {"type": "FeatureCollection", "features": []}
+    except Exception as e:
+        # Fallback to empty if DB fails
+        print(f"Error loading parcels: {e}")
+        return {"type": "FeatureCollection", "features": []}
 
 
 
